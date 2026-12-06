@@ -1,6 +1,7 @@
 package solutions.aoc2026.day06
 
 import utils.Resources
+import utils.parser.getInts
 import java.util.*
 import kotlin.math.abs
 import kotlin.math.max
@@ -14,53 +15,100 @@ fun main() {
     println("part2 = ${part2(inputLines)}")
 }
 
-fun part2(inputLines: List<String>): Pair<Int, Int> {
+/*
+since that's a square, the middle light should have the smallest longest distance to any other light.
+The longest dist from the middle is to the light in the corner(s).
+I can calc all distances for every light and take the one with min max
+ */
+fun part1(inputLines: List<String>): Int {
 
-    inputLines.log()
-    val map = mutableMapOf<Int, MutableList<Int>>()
+    val adjacencyList = mutableMapOf<Int, MutableList<Int>>()
     inputLines.forEach { line ->
-        val split1 = line.split('-')
-        val main = split1.first().toInt()
-        val right = split1.last()
-        val rights = right.split(",").map { it.toInt() }.toMutableList()
-        val currList = map.getOrDefault(main, mutableListOf())
-        currList.addAll(rights)
-        map[main] = currList
-        for (i in rights) {
-            val l = map.getOrDefault(i, mutableListOf())
-            l.add(main)
-            map[i] = l
+        val split = line.split('-')
+        val leftNode = split.first().toInt()
+        val rightPart = split.last()
+        val rightNodes = rightPart.getInts()
+        val currList = adjacencyList.getOrDefault(leftNode, mutableListOf())
+        currList.addAll(rightNodes)
+        adjacencyList[leftNode] = currList
+        for (i in rightNodes) {
+            val l = adjacencyList.getOrDefault(i, mutableListOf())
+            l.add(leftNode)
+            adjacencyList[i] = l
         }
     }
 
-    val nodeToCoor = mutableMapOf<Int, Pair<Int, Int>>()
-    nodeToCoor[1] = Pair(47, 30)
-    nodeToCoor[2] = Pair(29, 59)
-    nodeToCoor[3] = Pair(56, 35)
-    val allToAllDist = mutableMapOf<Int, Map<Int, Int>>()
+    var minMax = Int.MAX_VALUE
+    var nodWithMin = -1
+    adjacencyList.keys.forEach { k ->
+        val visited = mutableSetOf<Int>()
+        val queue: Queue<Pair<Int, Int>> = LinkedList()
+        queue.add(Pair(k, 0))
+        var maxFound = -1
+        while (!queue.isEmpty()) {
+            val currNodeToDist = queue.poll()
+            val currNode = currNodeToDist.first
+            val currDist = currNodeToDist.second
+            visited.add(currNode)
+            maxFound = max(maxFound, currDist)
+            adjacencyList[currNode]!!.forEach { n ->
+                if (visited.add(n)) {
+                    queue.add(Pair(n, currDist + 1))
+                }
+            }
+        }
+        if (maxFound < minMax) {
+            minMax = maxFound
+            nodWithMin = k
+        }
+    }
+    return nodWithMin
+}
 
-    map.keys.forEach { k1 ->
-        val dist = calcDist(k1, map)
-        allToAllDist.put(k1, dist)
+fun part2(inputLines: List<String>): Pair<Int, Int> {
+
+    val adjacencyList = mutableMapOf<Int, MutableList<Int>>()
+    inputLines.forEach { line ->
+        val split = line.split('-')
+        val leftNode = split.first().toInt()
+        val rightPart = split.last()
+        val rightNodes = rightPart.getInts()
+        val currList = adjacencyList.getOrDefault(leftNode, mutableListOf())
+        currList.addAll(rightNodes)
+        adjacencyList[leftNode] = currList
+        for (i in rightNodes) {
+            val l = adjacencyList.getOrDefault(i, mutableListOf())
+            l.add(leftNode)
+            adjacencyList[i] = l
+        }
     }
 
-    val alreadyCalc = mutableSetOf<Int>()
-    nodeToCoor.keys.forEach { k -> alreadyCalc.add(k) }
-    var notCalcSet = mutableSetOf<Int>()
-    map.keys.filter { it !in alreadyCalc }.forEach { notCalcSet.add(it) }
+    val nodeToCoordinates = mutableMapOf<Int, Pair<Int, Int>>()
+    nodeToCoordinates[1] = Pair(47, 30)
+    nodeToCoordinates[2] = Pair(29, 59)
+    nodeToCoordinates[3] = Pair(56, 35)
+    val allToAllDist = mutableMapOf<Int, Map<Int, Int>>()
+    adjacencyList.keys.forEach { key ->
+        allToAllDist[key] = calcAllDistancesFromNode(key, adjacencyList)
+    }
 
-    ex@ while (notCalcSet.isNotEmpty()) {
-        for (notCalc in notCalcSet) {
-            var possibleCoords: MutableSet<Pair<Int, Int>> = mutableSetOf()
-            nodeToCoor.entries.forEach { entry ->
-                val nodeWithCoords = entry.key
+    val alreadyCalculated = mutableSetOf<Int>()
+    nodeToCoordinates.keys.forEach { k -> alreadyCalculated.add(k) }
+    val notCalculatedYet = mutableSetOf<Int>()
+    adjacencyList.keys.filter { it !in alreadyCalculated }.forEach { notCalculatedYet.add(it) }
+
+    while (notCalculatedYet.isNotEmpty()) {
+        for (nodeToCalcId in notCalculatedYet) {
+            val possibleCoords: MutableSet<Pair<Int, Int>> = mutableSetOf()
+            nodeToCoordinates.forEach { entry ->
+                val nodeWithCoordsId = entry.key
                 val nodeWithCoordsCoords = entry.value
-                val actualDist = allToAllDist[nodeWithCoords]!![notCalc]
+                val actualDist = allToAllDist[nodeWithCoordsId]!![nodeToCalcId]
                 val allPossibleToOne = mutableSetOf<Pair<Int, Int>>()
                 for (y in 0..100) {
                     for (x in 0..100) {
-                        val calcDist = abs(nodeWithCoordsCoords.first - y) + abs(nodeWithCoordsCoords.second - x)
-                        if (calcDist == actualDist) {
+                        val calculatedDistance = abs(nodeWithCoordsCoords.first - y) + abs(nodeWithCoordsCoords.second - x)
+                        if (calculatedDistance == actualDist) {
                             allPossibleToOne.add(Pair(y, x))
                         }
                     }
@@ -73,97 +121,35 @@ fun part2(inputLines: List<String>): Pair<Int, Int> {
             }
             if (possibleCoords.size == 1) {
                 val found = possibleCoords.first()
-                println("found for $notCalc, found $found")
-                if (notCalc == 2026) {
+                if (nodeToCalcId == 2026) {
                     return found
                 }
-                nodeToCoor[notCalc] = found
-                var newNotCalc = mutableListOf<Int>()
-                newNotCalc.addAll(notCalcSet)
-                newNotCalc.remove(notCalc)
-                notCalcSet = newNotCalc.toMutableSet()
-                continue@ex
+                nodeToCoordinates[nodeToCalcId] = found
+                notCalculatedYet.remove(nodeToCalcId)
+                break
             }
         }
     }
-    // shouldn\'t happen
+    // shouldn't happen
     return Pair(-1, -1)
 }
 
-fun calcDist(it: Int, map: MutableMap<Int, MutableList<Int>>): Map<Int, Int> {
+fun calcAllDistancesFromNode(node: Int, adjacencyList: MutableMap<Int, MutableList<Int>>): Map<Int, Int> {
     val visited = mutableSetOf<Int>()
-    val q: Queue<Pair<Int, Int>> = LinkedList()
+    val queue: Queue<Pair<Int, Int>> = LinkedList()
     val distToNode = mutableMapOf<Int, Int>()
-    q.add(Pair(it, 0))
-    while (!q.isEmpty()) {
-        val curr = q.poll()
-        val currL = curr.first
-        val currDist = curr.second
-        distToNode.put(currL, currDist)
-        visited.add(currL)
-        map[currL]!!.forEach { n ->
+    queue.add(Pair(node, 0))
+    while (!queue.isEmpty()) {
+        val nodeDist = queue.poll()
+        val currentNode = nodeDist.first
+        val currentDist = nodeDist.second
+        distToNode[currentNode] = currentDist
+        visited.add(currentNode)
+        adjacencyList[currentNode]!!.forEach { n ->
             if (visited.add(n)) {
-                q.add(Pair(n, currDist + 1))
+                queue.add(Pair(n, currentDist + 1))
             }
         }
     }
     return distToNode
 }
-
-
-/*
-since that's a square: the middle light should have the smallest longest distance to any other light.
-The longest dist from the middle is to the light in the corner(s).
-I can calc all distances for all lights and take the one with min max
- */
-fun part1(inputLines: List<String>): Long {
-
-    inputLines.log()
-    val map = mutableMapOf<Int, MutableList<Int>>()
-    inputLines.forEach { line ->
-        val split1 = line.split('-')
-        val main = split1.first().toInt()
-        val right = split1.last()
-        val rights = right.split(",").map { it.toInt() }.toMutableList()
-        val currList = map.getOrDefault(main, mutableListOf())
-        currList.addAll(rights)
-        map[main] = currList
-        for (i in rights) {
-            val l = map.getOrDefault(i, mutableListOf())
-            l.add(main)
-            map[i] = l
-        }
-    }
-
-    var minMax = Int.MAX_VALUE
-    var nodWithMin = -1
-    map.keys.forEach { k ->
-        val visited = mutableSetOf<Int>()
-        val q: Queue<Pair<Int, Int>> = LinkedList()
-        q.add(Pair(k, 0))
-        var maxFound = -1
-        while (!q.isEmpty()) {
-            val curr = q.poll()
-            val currL = curr.first
-            val currDist = curr.second
-            visited.add(currL)
-            maxFound = max(maxFound, currDist)
-            map[currL]!!.forEach { n ->
-                if (visited.add(n)) {
-                    q.add(Pair(n, currDist + 1))
-                }
-            }
-        }
-        if (maxFound < minMax) {
-            minMax = maxFound
-            nodWithMin = k
-        }
-        maxFound.log("min max for k = $nodWithMin")
-    }
-    return nodWithMin.toLong()
-}
-
-// 1523 not right, 1656 - not right, 1506 - not right
-
-private fun <T> T.log(): T = also { println("%s".format(this)) }
-private fun <T> T.log(comment: String): T = also { println("%s: %s".format(comment, this)) }
