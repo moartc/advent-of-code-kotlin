@@ -173,9 +173,5 @@ class Data(val name: String, val type: Int, val y: Int, val x: Int, val between1
         return "Data(name='$name', type=$type, y=$y, x=$x, between1OrFrom='$between1OrFrom', between2='$between2')"
     }
 }
-//    val y = nameToY.get("SHOVEL")!!.solutionValue().roundToLong()
-//    val x = nameToX.get("SHOVEL")!!.solutionValue().roundToLong()
-// 13141,15290 wrong
-// 13142,15290 wrong
 
 
